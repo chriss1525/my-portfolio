@@ -5,6 +5,7 @@ import { LOSSES, QUEEN_LOST, SPECIAL, bricks, legalsMate, quietMoves } from "@/d
 import { botMove } from "@/lib/bot";
 import BrickContent, { type Writing } from "./BrickContent";
 import SaveGame from "./SaveGame";
+import GameRecap from "./GameRecap";
 
 const GLYPH: Record<PieceSymbol, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const NAME: Record<PieceSymbol, string> = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
@@ -63,6 +64,11 @@ interface State {
   history: string[];
   /** The board is playing the Légal's mate demo, which isn't a game to save. */
   demo: boolean;
+  /** When the first move was made and when the game ended, for the recap's game time. */
+  started: number | null;
+  ended: number | null;
+  /** The after-game recap is open. */
+  recap: boolean;
 }
 
 const fresh = (): State => ({
@@ -86,6 +92,9 @@ const fresh = (): State => ({
   reading: null,
   history: [],
   demo: false,
+  started: null,
+  ended: null,
+  recap: false,
 });
 
 /** Wide screens show the open brick beside the board; only narrow ones use the sheet. */
@@ -181,6 +190,8 @@ export default function ChessGame({ writing }: { writing: Writing }) {
       special,
       last: [from, to],
       history: [...s.history, from + to + (m.promotion ?? "")],
+      started: s.started ?? Date.now(),
+      ended: ended ? Date.now() : null,
       selected: null,
       promoting: null,
       hint: false,
@@ -222,6 +233,7 @@ export default function ChessGame({ writing }: { writing: Writing }) {
           thinking: false,
           last: [from, to, reply.from, reply.to],
           history: [...s.history, reply.from + reply.to + (reply.promotion ?? "")],
+          ended: g.isGameOver() ? Date.now() : null,
           message: g.isCheckmate()
             ? "Black checkmated you. Your bricks are safe: press new game to keep building."
             : `${onLine ? `${line.reply} ` : loss || "Black does its own thing. "}Your move.${g.isCheck() ? " You’re in check." : ""}`,
@@ -286,6 +298,7 @@ export default function ChessGame({ writing }: { writing: Writing }) {
   const dots = st.selected ? game.moves({ square: st.selected, verbose: true }).map((m) => m.to as string) : [];
   const kingInCheck = game.isCheck() ? (game.turn() === "w" ? "K" : "k") : null;
   const mated = game.isCheckmate();
+  const outcome = mated ? (game.turn() === "b" ? "win" : "loss") : "draw";
   const rows = game.board();
 
   const done = found(st.order) === COUNTED;
@@ -461,7 +474,16 @@ export default function ChessGame({ writing }: { writing: Writing }) {
         </div>
 
         {over && !st.demo && st.history.length > 0 && (
-          <SaveGame key={st.history.join(" ")} moves={st.history} outcome={mated ? (game.turn() === "b" ? "win" : "loss") : "draw"} />
+          <>
+            <SaveGame key={st.history.join(" ")} moves={st.history} outcome={outcome} />
+            {st.recap ? (
+              <GameRecap history={st.history} outcome={outcome} ms={st.started && st.ended ? st.ended - st.started : null} ended={st.ended} />
+            ) : (
+              <button onClick={() => setSt((s) => ({ ...s, recap: true }))} className={`${btn} mt-3 w-full bg-raised font-semibold text-fg`}>
+                let’s see how you did →
+              </button>
+            )}
+          </>
         )}
       </div>
 
