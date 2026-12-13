@@ -6,6 +6,7 @@ import { botMove } from "@/lib/bot";
 import BrickContent, { type Writing } from "./BrickContent";
 import SaveGame from "./SaveGame";
 import GameRecap from "./GameRecap";
+import EndChoice from "./EndChoice";
 
 const GLYPH: Record<PieceSymbol, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const NAME: Record<PieceSymbol, string> = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
@@ -59,7 +60,7 @@ interface State {
   /** Phones: the bottom bar is announcing a brick that was just won. */
   barNew: boolean;
   /** Every brick on one page: "all" from show me everything, "won" after finding every brick. */
-  reading: "all" | "won" | null;
+  reading: "all" | "won" | "after" | null;
   /** The game's moves from the start, as UCI ("e2e4", "e7e8q"), for the leaderboard. */
   history: string[];
   /** The board is playing the Légal's mate demo, which isn't a game to save. */
@@ -67,8 +68,8 @@ interface State {
   /** When the first move was made and when the game ended, for the recap's game time. */
   started: number | null;
   ended: number | null;
-  /** The after-game recap is open. */
-  recap: boolean;
+  /** After a finished game, the brick beside the board shows the "what next?" choice or the recap. */
+  end: "choice" | "recap" | null;
 }
 
 const fresh = (): State => ({
@@ -94,7 +95,7 @@ const fresh = (): State => ({
   demo: false,
   started: null,
   ended: null,
-  recap: false,
+  end: null,
 });
 
 /** Wide screens show the open brick beside the board; only narrow ones use the sheet. */
@@ -192,6 +193,8 @@ export default function ChessGame({ writing }: { writing: Writing }) {
       history: [...s.history, from + to + (m.promotion ?? "")],
       started: s.started ?? Date.now(),
       ended: ended ? Date.now() : null,
+      end: ended && !s.demo ? "choice" : null,
+      sheet: ended && !s.demo && !wide() ? true : s.sheet,
       selected: null,
       promoting: null,
       hint: false,
@@ -234,6 +237,8 @@ export default function ChessGame({ writing }: { writing: Writing }) {
           last: [from, to, reply.from, reply.to],
           history: [...s.history, reply.from + reply.to + (reply.promotion ?? "")],
           ended: g.isGameOver() ? Date.now() : null,
+          end: g.isGameOver() ? "choice" : s.end,
+          sheet: g.isGameOver() && !wide() ? true : s.sheet,
           message: g.isCheckmate()
             ? "Black checkmated you. Your bricks are safe: press new game to keep building."
             : `${onLine ? `${line.reply} ` : loss || "Black does its own thing. "}Your move.${g.isCheck() ? " You’re in check." : ""}`,
@@ -259,12 +264,14 @@ export default function ChessGame({ writing }: { writing: Writing }) {
   }
 
   /** Reading everything is a look, not a win: the game, and the bricks found in it, wait as they were. */
-  function read(reading: "all" | "won") {
+  function read(reading: "all" | "won" | "after") {
     setSt((s) => ({ ...s, sheet: false, reading }));
     window.scrollTo(0, 0);
   }
   const showAll = () => read("all");
-  const openBonus = () => setSt((s) => ({ ...s, open: B.fun + 1, queenLost: false, special: null, sheet: !wide(), barNew: false }));
+  const openBonus = () => setSt((s) => ({ ...s, open: B.fun + 1, queenLost: false, special: null, sheet: !wide(), barNew: false, end: null }));
+  /** From the end of a game straight to say hello, which is the contact brick, so it unlocks whatever the result. */
+  const sayHello = () => setSt((s) => ({ ...s, order: settle(unlock(s.order, B.mate)), open: B.mate + 1, queenLost: false, special: null, sheet: !wide(), barNew: false, end: null }));
   const readAll = () => read("won");
 
   function replay() {
@@ -321,12 +328,20 @@ export default function ChessGame({ writing }: { writing: Writing }) {
   const locked = bricks.map((b, i) => ({ b, i })).filter(({ i }) => i !== B.fun && !st.order.includes(i));
   const message = st.hint ? (target ? legalsMate[st.moves].hint : "You’ve left the famous line, so try what’s still hidden.") : st.message;
   const brickProps = { open: st.open, eyebrow, title, note: special?.note, finale: mated ? "Checkmate." : "Built.", tint: light ? "bg-black/[.08]" : "bg-white/[.12]", writing };
+  const endColors = st.end === "recap" ? { bg: "#1d1d21", fg: "#ecebe7" } : { bg: "#ffd500", fg: "#1b1b1f" };
+  const endContent =
+    st.end === "recap" ? (
+      <GameRecap history={st.history} outcome={outcome} ms={st.started && st.ended ? st.ended - st.started : null} ended={st.ended} onRead={() => read("after")} onHello={sayHello} />
+    ) : (
+      <EndChoice history={st.history} outcome={outcome} onRecap={() => setSt((s) => ({ ...s, end: "recap" }))} onRead={() => read("after")} onHello={sayHello} />
+    );
   const btn = "whitespace-nowrap rounded-lg border-2 border-black px-3.5 py-2 font-mono text-[13px] shadow-[0_3px_0_#000] active:translate-y-[2px] active:shadow-[0_1px_0_#000]";
 
   if (st.reading) {
     return (
       <Reading
         won={st.reading === "won"}
+        after={st.reading === "after"}
         moves={st.moves}
         mated={mated}
         writing={writing}
@@ -474,16 +489,7 @@ export default function ChessGame({ writing }: { writing: Writing }) {
         </div>
 
         {over && !st.demo && st.history.length > 0 && (
-          <>
-            <SaveGame key={st.history.join(" ")} moves={st.history} outcome={outcome} />
-            {st.recap ? (
-              <GameRecap history={st.history} outcome={outcome} ms={st.started && st.ended ? st.ended - st.started : null} ended={st.ended} />
-            ) : (
-              <button onClick={() => setSt((s) => ({ ...s, recap: true }))} className={`${btn} mt-3 w-full bg-raised font-semibold text-fg`}>
-                let’s see how you did →
-              </button>
-            )}
-          </>
+          <SaveGame key={st.history.join(" ")} moves={st.history} outcome={outcome} />
         )}
       </div>
 
@@ -494,15 +500,21 @@ export default function ChessGame({ writing }: { writing: Writing }) {
           </button>
         </div>
 
-        <BrickCard
-          key={`${st.open}-${st.visits[st.open - 1] ?? 0}-${st.queenLost}-${special?.eyebrow ?? ""}`}
-          bg={cur.bg}
-          fg={cur.fg}
-          capped
-          className={`mt-3 animate-[drop_.5s_ease-out] ${st.open === 0 ? "" : "hidden lg:block"}`}
-        >
-          <BrickContent {...brickProps} />
-        </BrickCard>
+        {st.end ? (
+          <BrickCard key={`end-${st.end}`} bg={endColors.bg} fg={endColors.fg} capped className="mt-3 hidden animate-[drop_.5s_ease-out] lg:block">
+            {endContent}
+          </BrickCard>
+        ) : (
+          <BrickCard
+            key={`${st.open}-${st.visits[st.open - 1] ?? 0}-${st.queenLost}-${special?.eyebrow ?? ""}`}
+            bg={cur.bg}
+            fg={cur.fg}
+            capped
+            className={`mt-3 animate-[drop_.5s_ease-out] ${st.open === 0 ? "" : "hidden lg:block"}`}
+          >
+            <BrickContent {...brickProps} />
+          </BrickCard>
+        )}
 
         <div>
           <p className="mb-1 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-dim lg:hidden">Your bricks · tap to open</p>
@@ -515,7 +527,7 @@ export default function ChessGame({ writing }: { writing: Writing }) {
                   b={b}
                   active={st.open === k + 1}
                   className={i === st.order.length - 1 ? "animate-[drop_.45s_ease-out]" : ""}
-                  onClick={() => setSt((s) => ({ ...s, open: k + 1, queenLost: false, special: null, sheet: !wide(), barNew: false }))}
+                  onClick={() => setSt((s) => ({ ...s, open: k + 1, queenLost: false, special: null, sheet: !wide(), barNew: false, end: null }))}
                 />
               );
             })}
@@ -558,35 +570,32 @@ export default function ChessGame({ writing }: { writing: Writing }) {
         </div>
       </section>
 
-      {st.open > 0 && !st.sheet && (
+      {(st.open > 0 || st.end) && !st.sheet && (
         <button
-          key={`${st.open}-${st.visits[st.open - 1] ?? 0}-${st.barNew}`}
+          key={`${st.open}-${st.visits[st.open - 1] ?? 0}-${st.barNew}-${st.end}`}
           onClick={() => setSt((s) => ({ ...s, sheet: true, barNew: false }))}
           className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 flex animate-[rise_.4s_ease-out] items-center justify-between gap-3 rounded-xl px-4 py-3.5 text-left font-mono text-sm font-semibold shadow-[inset_0_-5px_0_rgba(0,0,0,.2),0_10px_30px_rgba(0,0,0,.5)] lg:hidden"
-          style={{ background: cur.bg, color: cur.fg }}
+          style={st.end ? { background: endColors.bg, color: endColors.fg } : { background: cur.bg, color: cur.fg }}
         >
-          <span>
-            {st.barNew ? "You won: " : ""}
-            {brick?.label}
-          </span>
+          <span>{st.end === "recap" ? "how you did" : st.end ? "game over: what next?" : `${st.barNew ? "You won: " : ""}${brick?.label}`}</span>
           <span className="text-xs opacity-80">tap to open ↑</span>
         </button>
       )}
 
-      {st.sheet && st.open > 0 && (
+      {st.sheet && (st.open > 0 || st.end) && (
         <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60 lg:hidden" onClick={() => setSt((s) => ({ ...s, sheet: false }))}>
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={brick?.label}
+            aria-label={st.end ? "What next?" : brick?.label}
             className="max-h-[88vh] overflow-y-auto rounded-t-2xl px-5 pb-[max(28px,env(safe-area-inset-bottom))] pt-4"
-            style={{ background: cur.bg, color: cur.fg }}
+            style={st.end ? { background: endColors.bg, color: endColors.fg } : { background: cur.bg, color: cur.fg }}
             onClick={(e) => e.stopPropagation()}
           >
             <button onClick={() => setSt((s) => ({ ...s, sheet: false }))} className="mb-4 flex items-center gap-2 rounded-lg bg-black/20 px-3 py-2 font-mono text-[13px] font-semibold">
               ← back to the board
             </button>
-            <BrickContent {...brickProps} />
+            {st.end ? endContent : <BrickContent {...brickProps} />}
           </div>
         </div>
       )}
@@ -674,7 +683,7 @@ const BASEPLATE = "h-[18px] rounded bg-[#00852b] bg-[radial-gradient(circle_at_9
  * Every brick on one page, for someone who chose show me everything or found every brick.
  * The tower is the map: tap a brick to jump to it, and the brick you're reading is outlined.
  */
-function Reading({ won, moves, mated, writing, onBack }: { won: boolean; moves: number; mated: boolean; writing: Writing; onBack: () => void }) {
+function Reading({ won, after, moves, mated, writing, onBack }: { won: boolean; after: boolean; moves: number; mated: boolean; writing: Writing; onBack: () => void }) {
   const [active, setActive] = useState(0);
   const strip = useRef<HTMLDivElement>(null);
   const tower = useRef<HTMLDivElement>(null);
@@ -748,9 +757,9 @@ function Reading({ won, moves, mated, writing, onBack }: { won: boolean; moves: 
         </div>
       ) : (
         <div>
-          <p className="font-mono text-xs font-semibold text-dim">show me everything</p>
+          <p className="font-mono text-xs font-semibold text-dim">{after ? "after the game" : "show me everything"}</p>
           <h2 className="mt-1 font-display text-[30px] font-extrabold leading-none tracking-tight md:text-[38px]">Everything, in one place.</h2>
-          <p className="mt-2 text-dim">No chess needed. Scroll, or jump from the tower.</p>
+          <p className="mt-2 text-dim">{after ? "The whole story, start to finish. Scroll, or jump from the tower." : "No chess needed. Scroll, or jump from the tower."}</p>
         </div>
       )}
     </div>

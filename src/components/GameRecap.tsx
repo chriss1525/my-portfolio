@@ -7,10 +7,25 @@ import { PIECE, analyse, duration, type Ply } from "@/lib/recap";
 
 const GLYPH: Record<PieceSymbol, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const label = "font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-dim";
+const next = "rounded-lg border-2 border-black px-3.5 py-2.5 shadow-[0_3px_0_#000] active:translate-y-[2px] active:shadow-[0_1px_0_#000]";
 const ctrl = "flex h-9 w-10 items-center justify-center rounded-lg border-2 border-black bg-raised font-mono text-sm text-fg shadow-[0_3px_0_#000] active:translate-y-[2px] active:shadow-[0_1px_0_#000] disabled:opacity-40";
 
 /** After a game: how it went, the material over time, the moments that mattered, and a replay. */
-export default function GameRecap({ history, outcome, ms, ended }: { history: string[]; outcome: "win" | "loss" | "draw"; ms: number | null; ended: number | null }) {
+export default function GameRecap({
+  history,
+  outcome,
+  ms,
+  ended,
+  onRead,
+  onHello,
+}: {
+  history: string[];
+  outcome: "win" | "loss" | "draw";
+  ms: number | null;
+  ended: number | null;
+  onRead: () => void;
+  onHello: () => void;
+}) {
   const r = useMemo(() => analyse(history), [history]);
   /** The half-move on show in the replay: 0 is the starting position. */
   const [at, setAt] = useState(history.length);
@@ -28,14 +43,24 @@ export default function GameRecap({ history, outcome, ms, ended }: { history: st
   const headline = outcome === "win" ? `Checkmate in ${r.moves}.` : outcome === "loss" ? `Checkmated in ${r.moves}.` : `Draw after ${r.moves}.`;
   const sub = [outcome === "draw" ? `by ${r.ending}` : "", ms ? `took ${duration(ms)}` : ""].filter(Boolean).join(" · ");
 
-  // Your other wins, for comparison. This game may already be saved: anything saved after it ended is left out.
-  const others = (past ?? []).filter((g) => g.result === "win" && (ended === null || g.at < ended));
+  // Your other games with the same result, for comparison. This game may already be saved: anything saved after it ended is left out.
+  const others = (past ?? []).filter((g) => g.result === outcome && (ended === null || g.at < ended));
   const avg = others.length ? Math.round(others.reduce((n, g) => n + g.moves, 0) / others.length) : null;
+  const compare =
+    avg === null || outcome === "draw"
+      ? null
+      : outcome === "win"
+        ? `${r.moves < avg ? "Faster than usual" : r.moves > avg ? "A slower one" : "Right on your average"}: your other wins took ${avg} moves on average${r.moves !== avg ? `, this one ${r.moves}` : ""}.`
+        : r.moves > avg
+          ? `You lasted ${r.moves} moves, longer than your usual ${avg} in a loss. That’s progress.`
+          : r.moves < avg
+            ? `A quick one: your losses usually last ${avg} moves, this one ${r.moves}.`
+            : `About as long as your usual loss: ${avg} moves.`;
 
   const moments = r.plies.filter((p) => p.captured || p.promotion || (p.check && p === r.plies[r.plies.length - 1]));
 
   return (
-    <section aria-label="How you did" className="mt-4 rounded-[10px] border-2 border-line bg-surface px-4 pb-5 pt-4">
+    <section aria-label="How you did">
       <p className={label}>let’s see how you did</p>
       <h2 className="mt-1 font-display text-[28px] font-extrabold leading-none tracking-tight">{headline}</h2>
       {sub && <p className="mt-1.5 font-mono text-[13px] text-dim">{sub}</p>}
@@ -54,12 +79,7 @@ export default function GameRecap({ history, outcome, ms, ended }: { history: st
         ))}
       </div>
 
-      {avg !== null && outcome === "win" && (
-        <p className="mt-3 rounded-lg bg-raised px-3 py-2.5 text-sm">
-          {r.moves < avg ? "Faster than usual: " : r.moves > avg ? "A slower one: " : "Right on your average: "}
-          your other wins took {avg} moves on average{r.moves !== avg ? `, this one ${r.moves}` : ""}.
-        </p>
-      )}
+      {compare && <p className="mt-3 rounded-lg bg-raised px-3 py-2.5 text-sm">{compare}</p>}
 
       <p className={`${label} mb-2 mt-5`}>material, move by move</p>
       <Material plies={r.plies} high={r.high} low={r.low} at={at} onPick={setAt} />
@@ -92,6 +112,15 @@ export default function GameRecap({ history, outcome, ms, ended }: { history: st
 
       <p className={`${label} mb-2 mt-5`}>replay</p>
       <Replay plies={r.plies} start={r.start} at={at} setAt={setAt} />
+
+      <div className="mt-6 flex flex-wrap gap-2.5 font-mono text-[13px]">
+        <button onClick={onRead} className={`${next} bg-[#00852b] font-semibold text-white`}>
+          read my whole story →
+        </button>
+        <button onClick={onHello} className={`${next} bg-raised text-fg`}>
+          say hello
+        </button>
+      </div>
     </section>
   );
 }

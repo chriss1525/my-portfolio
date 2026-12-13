@@ -79,7 +79,7 @@ export default function SaveGame({ moves, outcome }: { moves: string[]; outcome:
           autoComplete="nickname"
           className="min-w-0 flex-1 rounded-lg border-2 border-line bg-bg px-3 py-2 font-mono text-[13px] text-fg placeholder:text-dim"
         />
-        <button type="submit" disabled={busy || name.trim().length < 2} className={`${btn} bg-[#ffd500] text-[#1b1b1f]`}>
+        <button type="submit" disabled={busy || name.trim().length < 2} className={`${btn} bg-raised text-fg`}>
           {busy ? "saving…" : "save game"}
         </button>
       </div>
