@@ -4,7 +4,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LOSSES, QUEEN_LOST, SPECIAL, bricks, legalsMate, quietMoves } from "@/data/game";
 import { botMove } from "@/lib/bot";
 import BrickContent, { type Writing } from "./BrickContent";
-import SaveGame, { type Saved } from "./SaveGame";
+import RecordBox, { type GameSave } from "./RecordBox";
+import { loadMe, saveMe } from "@/lib/leaderboard/me";
 import GameRecap from "./GameRecap";
 import EndChoice from "./EndChoice";
 
@@ -70,8 +71,8 @@ interface State {
   ended: number | null;
   /** After a finished game, the brick beside the board shows the "what next?" choice or the recap. */
   end: "choice" | "recap" | null;
-  /** This game's place on the leaderboard, once saved. */
-  saved: Saved | null;
+  /** This game's place on the leaderboard: games save themselves when they end. */
+  record: GameSave | null;
 }
 
 const fresh = (): State => ({
@@ -98,7 +99,7 @@ const fresh = (): State => ({
   started: null,
   ended: null,
   end: null,
-  saved: null,
+  record: null,
 });
 
 /** Wide screens show the open brick beside the board; only narrow ones use the sheet. */
@@ -208,7 +209,11 @@ export default function ChessGame({ writing }: { writing: Writing }) {
           ? "Stalemate: black has no legal move but isn’t in check. A draw. Press new game to try for mate."
           : (newly.includes(B.mate) && pick !== B.mate ? "Every other brick found, so say hello is unlocked too! " : newly.length ? "You won a brick! " : pick > -1 ? "Back to an old brick. " : `${quietMoves[moves % quietMoves.length]} `) + "Black is thinking…",
     }));
-    if (ended) return;
+    const played = [...st.history, from + to + (m.promotion ?? "")];
+    if (ended) {
+      if (!st.demo) record(played);
+      return;
+    }
 
     later(() => {
       const reply = onLine && line?.black ? g.move({ from: line.black[0], to: line.black[1] }) : (() => {
@@ -216,6 +221,7 @@ export default function ChessGame({ writing }: { writing: Writing }) {
         return b ? g.move(b) : null;
       })();
       if (!reply) return;
+      if (g.isGameOver()) record([...played, reply.from + reply.to + (reply.promotion ?? "")]);
       setSt((s) => {
         let o = s.order;
         let open = s.open;
@@ -248,6 +254,32 @@ export default function ChessGame({ writing }: { writing: Writing }) {
         };
       });
     }, thinkTime());
+  }
+
+  /**
+   * Saves a finished game to this browser's record, automatically: a first game makes the browser
+   * a guest, which can add a name later. The answer only lands if the same game is still on show.
+   */
+  async function record(moves: string[]) {
+    const same = (s: State) => s.history.length === moves.length && s.history.every((m, i) => m === moves[i]);
+    const set = (rec: GameSave) => setSt((s) => (same(s) ? { ...s, record: rec } : s));
+    setSt((s) => ({ ...s, record: { state: "saving" } }));
+    const me = loadMe();
+    try {
+      const res = await fetch("/api/leaderboard", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: me?.token, name: me?.name, moves }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (data.token) saveMe({ name: data.player.name, token: data.token });
+        set({ state: "saved", player: data.player, rank: data.rank });
+      } else if (data.skipped) set({ state: "skipped", message: data.error });
+      else set({ state: "error", message: data.error ?? "Something went wrong." });
+    } catch {
+      set({ state: "error", message: "The leaderboard couldn’t be reached." });
+    }
   }
 
   function click(square: Square) {
@@ -334,7 +366,12 @@ export default function ChessGame({ writing }: { writing: Writing }) {
   // Lilac: a colour no brick uses, so the end of a game is its own card.
   const endColors = st.end === "recap" ? { bg: "#1d1d21", fg: "#ecebe7" } : { bg: "#6c3ba1", fg: "#ffffff" };
   const save = (tone: "card" | "dark") => (
-    <SaveGame key={`${tone}-${st.history.length}`} moves={st.history} outcome={outcome} tone={tone} saved={st.saved} onSaved={(saved) => setSt((s) => ({ ...s, saved }))} />
+    <RecordBox
+      tone={tone}
+      record={st.record}
+      onRetry={() => record(st.history)}
+      onRenamed={(player, rank) => setSt((s) => ({ ...s, record: { state: "saved", player, rank } }))}
+    />
   );
   const endContent =
     st.end === "recap" ? (

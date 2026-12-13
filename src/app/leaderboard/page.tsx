@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Header from "@/components/Header";
 import MyRecord from "@/components/MyRecord";
-import { publicEntry, store } from "@/lib/leaderboard/store";
+import { publicEntry, stats, store } from "@/lib/leaderboard/store";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ const pct = (wins: number, played: number) => (played ? `${Math.round((wins / pl
 
 export default async function LeaderboardPage() {
   const db = store();
-  const top = db ? (await db.top(50)).map(publicEntry) : null;
+  const [top, counts] = db ? await Promise.all([db.top(50).then((t) => t.map(publicEntry)), stats(db)]) : [null, null];
 
   return (
     <>
@@ -24,8 +24,14 @@ export default async function LeaderboardPage() {
         <p className="font-mono text-xs font-semibold text-dim">the bot keeps score</p>
         <h1 className="mt-1 font-display text-[34px] font-extrabold leading-none tracking-tight md:text-[42px]">Leaderboard.</h1>
         <p className="mt-3 max-w-[560px] text-dim">
-          Beat the bot, then save the game. Most wins ranks first; between equal wins, the faster checkmate does. Légal’s mate from the hint doesn’t count.
+          Every game you finish counts. Most wins ranks first; between equal wins, the faster checkmate does. Players who haven’t picked a name show as guests. Légal’s mate from the hint doesn’t count.
         </p>
+
+        {counts && counts.games > 0 && (
+          <p className="mt-4 font-mono text-[13px] text-dim">
+            {counts.games.toLocaleString("en-GB")} {counts.games === 1 ? "game" : "games"} played by {counts.players.toLocaleString("en-GB")} {counts.players === 1 ? "player" : "players"} so far.
+          </p>
+        )}
 
         <MyRecord />
 
@@ -59,7 +65,15 @@ export default async function LeaderboardPage() {
                         {i + 1}
                       </span>
                     </td>
-                    <td className="max-w-[200px] truncate px-2 py-3 font-semibold">{p.name}</td>
+                    <td className="max-w-[200px] truncate px-2 py-3">
+                      {p.guest ? (
+                        <span className="text-dim">
+                          {p.name} <span className="ml-1 rounded bg-raised px-1.5 py-0.5 text-[10.5px] uppercase tracking-[0.06em]">guest</span>
+                        </span>
+                      ) : (
+                        <span className="font-semibold">{p.name}</span>
+                      )}
+                    </td>
                     <td className="px-2 py-3 text-right text-[15px] font-bold">{p.wins}</td>
                     <td className="px-2 py-3 text-right">{p.best === null ? "–" : `${p.best} mv`}</td>
                     <td className="hidden px-2 py-3 text-right text-dim sm:table-cell">
