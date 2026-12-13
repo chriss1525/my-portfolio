@@ -20,7 +20,7 @@ The writing brick pulls the latest Medium and Substack posts from their RSS feed
 
 ## Leaderboard
 
-Finish a game and you can save it to `/leaderboard`. The server replays every move with chess.js, so only real, finished games count. Légal's mate from the hint doesn't count. The first save of a name claims it: this browser keeps a secret token, and later saves under that name need it. Most wins ranks first; between equal wins, the fastest checkmate does. Your own record and last 20 games show at the top of the page.
+Every finished game saves itself to `/leaderboard`. The server replays every move with chess.js, so only real, finished games count, and Légal's mate from the hint doesn't. A browser's first game makes it a guest ("Guest 4821") and gives it a secret token; adding a name later, from the end-of-game card or the leaderboard page, keeps every game played so far. Guests are ranked like everyone else, marked as guests. Most wins ranks first; between equal wins, the fastest checkmate does. The page also counts games and players, and shows your own record and last 20 games at the top.
 
 Scores live in Upstash Redis. To switch it on:
 
