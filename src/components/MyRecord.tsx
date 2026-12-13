@@ -1,28 +1,25 @@
 "use client";
 import { useEffect, useState } from "react";
-import { loadMe } from "@/lib/leaderboard/me";
+import { fetchMine } from "@/lib/leaderboard/me";
 import type { Entry, GameRecord } from "@/lib/leaderboard/store";
+import { NameForm } from "./RecordBox";
 
 const RESULT = { win: { label: "W", bg: "#00852b", fg: "#ffffff" }, loss: { label: "L", bg: "#c91a09", fg: "#ffffff" }, draw: { label: "D", bg: "#3a3a42", fg: "#ffffff" } };
 
-/** Your own row and recent games, for the name this browser saved games under. */
+/** Your own row and recent games, for whoever this browser has been playing as (guest or named). */
 export default function MyRecord() {
   const [data, setData] = useState<{ player: Entry; rank: number | null; games: GameRecord[] } | null>(null);
 
   useEffect(() => {
-    const me = loadMe();
-    if (!me) return;
-    fetch(`/api/leaderboard/player?name=${encodeURIComponent(me.name)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setData(d))
-      .catch(() => {});
+    fetchMine<{ player: Entry; rank: number | null; games: GameRecord[] }>().then((d) => d && setData(d));
   }, []);
 
   useEffect(() => {
     // Light up your row in the table.
     if (!data) return;
-    const row = document.querySelector<HTMLElement>(`[data-player="${CSS.escape(data.player.name.toLowerCase())}"]`);
-    if (row) row.style.background = "rgba(92,157,255,.12)";
+    document.querySelectorAll<HTMLElement>("[data-player]").forEach((row) => {
+      row.style.background = row.dataset.player === data.player.name.toLowerCase() ? "rgba(92,157,255,.12)" : "";
+    });
   }, [data]);
 
   if (!data) return null;
@@ -46,6 +43,17 @@ export default function MyRecord() {
           </div>
         ))}
       </div>
+      {p.guest && (
+        <div className="mt-4 rounded-lg bg-black/20 px-3.5 py-3">
+          <NameForm
+            card
+            id="name-record"
+            label={`You’re on the board as ${p.name}. Add your name to show who you are:`}
+            start=""
+            onDone={(player, r) => setData((d) => (d ? { ...d, player: { ...d.player, ...player }, rank: r } : d))}
+          />
+        </div>
+      )}
       {games.length > 0 && (
         <>
           <p className="mb-2 mt-4 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] opacity-80">Last {games.length} games, newest first</p>

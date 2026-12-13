@@ -1,7 +1,7 @@
 "use client";
 import { Chess, type PieceSymbol } from "chess.js";
 import { useEffect, useMemo, useState } from "react";
-import { loadMe } from "@/lib/leaderboard/me";
+import { fetchMine } from "@/lib/leaderboard/me";
 import type { GameRecord } from "@/lib/leaderboard/store";
 import { MARK, analyse, coach, duration, type Note, type Ply } from "@/lib/recap";
 
@@ -36,12 +36,7 @@ export default function GameRecap({
   const [past, setPast] = useState<GameRecord[] | null>(null);
 
   useEffect(() => {
-    const me = loadMe();
-    if (!me) return;
-    fetch(`/api/leaderboard/player?name=${encodeURIComponent(me.name)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((d) => d && setPast(d.games))
-      .catch(() => {});
+    fetchMine<{ games: GameRecord[] }>().then((d) => d && setPast(d.games));
   }, []);
 
   const headline = outcome === "win" ? `Checkmate in ${r.moves}.` : outcome === "loss" ? `Checkmated in ${r.moves}.` : `Draw after ${r.moves}.`;
