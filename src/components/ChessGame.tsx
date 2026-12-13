@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LOSSES, QUEEN_LOST, SPECIAL, bricks, legalsMate, quietMoves } from "@/data/game";
 import { botMove } from "@/lib/bot";
 import BrickContent, { type Writing } from "./BrickContent";
+import SaveGame from "./SaveGame";
 
 const GLYPH: Record<PieceSymbol, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const NAME: Record<PieceSymbol, string> = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
@@ -58,6 +59,10 @@ interface State {
   barNew: boolean;
   /** Every brick on one page: "all" from show me everything, "won" after finding every brick. */
   reading: "all" | "won" | null;
+  /** The game's moves from the start, as UCI ("e2e4", "e7e8q"), for the leaderboard. */
+  history: string[];
+  /** The board is playing the Légal's mate demo, which isn't a game to save. */
+  demo: boolean;
 }
 
 const fresh = (): State => ({
@@ -79,6 +84,8 @@ const fresh = (): State => ({
   sheet: false,
   barNew: false,
   reading: null,
+  history: [],
+  demo: false,
 });
 
 /** Wide screens show the open brick beside the board; only narrow ones use the sheet. */
@@ -173,6 +180,7 @@ export default function ChessGame({ writing }: { writing: Writing }) {
       queenLost: false,
       special,
       last: [from, to],
+      history: [...s.history, from + to + (m.promotion ?? "")],
       selected: null,
       promoting: null,
       hint: false,
@@ -213,6 +221,7 @@ export default function ChessGame({ writing }: { writing: Writing }) {
           special,
           thinking: false,
           last: [from, to, reply.from, reply.to],
+          history: [...s.history, reply.from + reply.to + (reply.promotion ?? "")],
           message: g.isCheckmate()
             ? "Black checkmated you. Your bricks are safe: press new game to keep building."
             : `${onLine ? `${line.reply} ` : loss || "Black does its own thing. "}Your move.${g.isCheck() ? " You’re in check." : ""}`,
@@ -248,7 +257,7 @@ export default function ChessGame({ writing }: { writing: Writing }) {
 
   function replay() {
     clearTimers();
-    setSt(fresh());
+    setSt({ ...fresh(), demo: true });
     const g = new Chess();
     const wins = [[B.pawn], [B.knight], [B.bishop], [], [B.capture], [B.check], [B.mate]];
     let order: number[] = [];
@@ -450,6 +459,10 @@ export default function ChessGame({ writing }: { writing: Writing }) {
             </button>
           </div>
         </div>
+
+        {over && !st.demo && st.history.length > 0 && (
+          <SaveGame key={st.history.join(" ")} moves={st.history} outcome={mated ? (game.turn() === "b" ? "win" : "loss") : "draw"} />
+        )}
       </div>
 
       <section aria-label="Your build" className="flex w-full min-w-0 max-w-[520px] flex-[1_1_440px] flex-col gap-5">
