@@ -22,10 +22,10 @@ export default function EndChoice({
   const heading = outcome === "win" ? "You won. What next?" : outcome === "loss" ? `Checkmated in ${moves}. What next?` : "A draw. What next?";
   const line =
     outcome === "win"
-      ? "Look back at your game, or read my whole story in one go."
+      ? "Look back at your game, or let me read you all my cards."
       : outcome === "loss"
-        ? "See where it turned, or read my whole story while you regroup."
-        : "See how it went, or read my whole story in one go.";
+        ? "See where it turned, or let me read you all my cards while you regroup."
+        : "See how it went, or let me read you all my cards.";
 
   return (
     <>
@@ -38,8 +38,8 @@ export default function EndChoice({
           <span className="mt-0.5 block text-[13px] opacity-80">Your game, move by move.</span>
         </button>
         <button onClick={onRead} className={`${big} bg-white text-[#1b1b1f]`}>
-          <span className="block font-mono text-[15px] font-semibold">Read my whole story →</span>
-          <span className="mt-0.5 block text-[13px] opacity-80">Every brick on one page, ending with how to say hello.</span>
+          <span className="block font-mono text-[15px] font-semibold">✦{"\uFE0E"} Read all my cards →</span>
+          <span className="mt-0.5 block text-[13px] opacity-80">Every card turned face up. The reading ends with how to say hello.</span>
         </button>
       </div>
       <button onClick={onHello} className="mt-3 py-1.5 font-mono text-[13px] font-semibold underline underline-offset-4">

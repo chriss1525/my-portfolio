@@ -115,7 +115,7 @@ export default function GameRecap({
 
       <div className="mt-6 flex flex-wrap gap-2.5 font-mono text-[13px]">
         <button onClick={onRead} className={`${next} bg-[#00852b] font-semibold text-white`}>
-          read my whole story →
+          ✦{"\uFE0E"} read all my cards →
         </button>
         <button onClick={onHello} className={`${next} bg-raised text-fg`}>
           say hello

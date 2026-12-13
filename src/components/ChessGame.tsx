@@ -757,9 +757,9 @@ function Reading({ won, after, moves, mated, writing, onBack }: { won: boolean; 
         </div>
       ) : (
         <div>
-          <p className="font-mono text-xs font-semibold text-dim">{after ? "after the game" : "show me everything"}</p>
+          <p className="font-mono text-xs font-semibold text-dim">{after ? "the full reading" : "show me everything"}</p>
           <h2 className="mt-1 font-display text-[30px] font-extrabold leading-none tracking-tight md:text-[38px]">Everything, in one place.</h2>
-          <p className="mt-2 text-dim">{after ? "The whole story, start to finish. Scroll, or jump from the tower." : "No chess needed. Scroll, or jump from the tower."}</p>
+          <p className="mt-2 text-dim">{after ? "Every card, face up. Scroll, or jump from the tower." : "No chess needed. Scroll, or jump from the tower."}</p>
         </div>
       )}
     </div>
