@@ -328,7 +328,8 @@ export default function ChessGame({ writing }: { writing: Writing }) {
   const locked = bricks.map((b, i) => ({ b, i })).filter(({ i }) => i !== B.fun && !st.order.includes(i));
   const message = st.hint ? (target ? legalsMate[st.moves].hint : "You’ve left the famous line, so try what’s still hidden.") : st.message;
   const brickProps = { open: st.open, eyebrow, title, note: special?.note, finale: mated ? "Checkmate." : "Built.", tint: light ? "bg-black/[.08]" : "bg-white/[.12]", writing };
-  const endColors = st.end === "recap" ? { bg: "#1d1d21", fg: "#ecebe7" } : { bg: "#ffd500", fg: "#1b1b1f" };
+  // Lilac: a colour no brick uses, so the end of a game is its own card.
+  const endColors = st.end === "recap" ? { bg: "#1d1d21", fg: "#ecebe7" } : { bg: "#6c3ba1", fg: "#ffffff" };
   const endContent =
     st.end === "recap" ? (
       <GameRecap history={st.history} outcome={outcome} ms={st.started && st.ended ? st.ended - st.started : null} ended={st.ended} onRead={() => read("after")} onHello={sayHello} />
