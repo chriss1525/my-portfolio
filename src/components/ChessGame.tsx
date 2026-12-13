@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LOSSES, QUEEN_LOST, SPECIAL, bricks, legalsMate, quietMoves } from "@/data/game";
 import { botMove } from "@/lib/bot";
 import BrickContent, { type Writing } from "./BrickContent";
-import SaveGame from "./SaveGame";
+import SaveGame, { type Saved } from "./SaveGame";
 import GameRecap from "./GameRecap";
 import EndChoice from "./EndChoice";
 
@@ -70,6 +70,8 @@ interface State {
   ended: number | null;
   /** After a finished game, the brick beside the board shows the "what next?" choice or the recap. */
   end: "choice" | "recap" | null;
+  /** This game's place on the leaderboard, once saved. */
+  saved: Saved | null;
 }
 
 const fresh = (): State => ({
@@ -96,6 +98,7 @@ const fresh = (): State => ({
   started: null,
   ended: null,
   end: null,
+  saved: null,
 });
 
 /** Wide screens show the open brick beside the board; only narrow ones use the sheet. */
@@ -330,11 +333,14 @@ export default function ChessGame({ writing }: { writing: Writing }) {
   const brickProps = { open: st.open, eyebrow, title, note: special?.note, finale: mated ? "Checkmate." : "Built.", tint: light ? "bg-black/[.08]" : "bg-white/[.12]", writing };
   // Lilac: a colour no brick uses, so the end of a game is its own card.
   const endColors = st.end === "recap" ? { bg: "#1d1d21", fg: "#ecebe7" } : { bg: "#6c3ba1", fg: "#ffffff" };
+  const save = (tone: "card" | "dark") => (
+    <SaveGame key={`${tone}-${st.history.length}`} moves={st.history} outcome={outcome} tone={tone} saved={st.saved} onSaved={(saved) => setSt((s) => ({ ...s, saved }))} />
+  );
   const endContent =
     st.end === "recap" ? (
-      <GameRecap history={st.history} outcome={outcome} ms={st.started && st.ended ? st.ended - st.started : null} ended={st.ended} onRead={() => read("after")} onHello={sayHello} />
+      <GameRecap history={st.history} outcome={outcome} ms={st.started && st.ended ? st.ended - st.started : null} ended={st.ended} onRead={() => read("after")} onHello={sayHello} save={save("dark")} />
     ) : (
-      <EndChoice history={st.history} outcome={outcome} onRecap={() => setSt((s) => ({ ...s, end: "recap" }))} onRead={() => read("after")} onHello={sayHello} />
+      <EndChoice history={st.history} outcome={outcome} onRecap={() => setSt((s) => ({ ...s, end: "recap" }))} onRead={() => read("after")} onHello={sayHello} save={save("card")} />
     );
   const btn = "whitespace-nowrap rounded-lg border-2 border-black px-3.5 py-2 font-mono text-[13px] shadow-[0_3px_0_#000] active:translate-y-[2px] active:shadow-[0_1px_0_#000]";
 
@@ -489,9 +495,6 @@ export default function ChessGame({ writing }: { writing: Writing }) {
           </div>
         </div>
 
-        {over && !st.demo && st.history.length > 0 && (
-          <SaveGame key={st.history.join(" ")} moves={st.history} outcome={outcome} />
-        )}
       </div>
 
       <section aria-label="Your build" className="flex w-full min-w-0 max-w-[520px] flex-[1_1_440px] flex-col gap-5">

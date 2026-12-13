@@ -18,6 +18,7 @@ export default function GameRecap({
   ended,
   onRead,
   onHello,
+  save,
 }: {
   history: string[];
   outcome: "win" | "loss" | "draw";
@@ -25,6 +26,8 @@ export default function GameRecap({
   ended: number | null;
   onRead: () => void;
   onHello: () => void;
+  /** The save-to-leaderboard box, at the foot of the recap. */
+  save: React.ReactNode;
 }) {
   const r = useMemo(() => analyse(history), [history]);
   const c = useMemo(() => coach(r), [r]);
@@ -90,7 +93,9 @@ export default function GameRecap({
       <p className={`${label} mb-2 mt-6`}>material, move by move</p>
       <Material plies={r.plies} notes={c.notes} high={r.high} low={r.low} at={at} onPick={setAt} />
 
-      <div className="mt-6 flex flex-wrap gap-2.5 font-mono text-[13px]">
+      <div className="mt-6">{save}</div>
+
+      <div className="mt-4 flex flex-wrap gap-2.5 font-mono text-[13px]">
         <button onClick={onRead} className={`${next} bg-[#00852b] font-semibold text-white`}>
           ✦{"\uFE0E"} read all my cards →
         </button>

@@ -10,12 +10,15 @@ export default function EndChoice({
   onRecap,
   onRead,
   onHello,
+  save,
 }: {
   history: string[];
   outcome: "win" | "loss" | "draw";
   onRecap: () => void;
   onRead: () => void;
   onHello: () => void;
+  /** The save-to-leaderboard box. */
+  save: React.ReactNode;
 }) {
   const { moves, ending } = useMemo(() => analyse(history), [history]);
   const eyebrow = outcome === "win" ? "checkmate · you win" : outcome === "loss" ? "black checkmated you" : `a draw · ${ending}`;
@@ -42,6 +45,7 @@ export default function EndChoice({
           <span className="mt-0.5 block text-[13px] opacity-80">Every card turned face up. The reading ends with how to say hello.</span>
         </button>
       </div>
+      <div className="mt-4">{save}</div>
       <button onClick={onHello} className="mt-3 py-1.5 font-mono text-[13px] font-semibold underline underline-offset-4">
         or just say hello
       </button>
