@@ -3,7 +3,7 @@ import { Chess, type PieceSymbol } from "chess.js";
 import { useEffect, useMemo, useState } from "react";
 import { loadMe } from "@/lib/leaderboard/me";
 import type { GameRecord } from "@/lib/leaderboard/store";
-import { PIECE, analyse, duration, type Ply } from "@/lib/recap";
+import { MARK, analyse, coach, duration, type Note, type Ply } from "@/lib/recap";
 
 const GLYPH: Record<PieceSymbol, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const label = "font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-dim";
@@ -27,6 +27,7 @@ export default function GameRecap({
   onHello: () => void;
 }) {
   const r = useMemo(() => analyse(history), [history]);
+  const c = useMemo(() => coach(r), [r]);
   /** The half-move on show in the replay: 0 is the starting position. */
   const [at, setAt] = useState(history.length);
   const [past, setPast] = useState<GameRecord[] | null>(null);
@@ -57,7 +58,6 @@ export default function GameRecap({
             ? `A quick one: your losses usually last ${avg} moves, this one ${r.moves}.`
             : `About as long as your usual loss: ${avg} moves.`;
 
-  const moments = r.plies.filter((p) => p.captured || p.promotion || (p.check && p === r.plies[r.plies.length - 1]));
 
   return (
     <section aria-label="How you did">
@@ -81,37 +81,14 @@ export default function GameRecap({
 
       {compare && <p className="mt-3 rounded-lg bg-raised px-3 py-2.5 text-sm">{compare}</p>}
 
-      <p className={`${label} mb-2 mt-5`}>material, move by move</p>
-      <Material plies={r.plies} high={r.high} low={r.low} at={at} onPick={setAt} />
+      <p className={`${label} mb-2 mt-5`}>coach’s notes</p>
+      <Coach plies={r.plies} c={c} at={at} setAt={setAt} />
 
-      {moments.length > 0 && (
-        <>
-          <p className={`${label} mb-2 mt-5`}>moments that mattered</p>
-          <ol className="flex flex-col gap-1.5 text-[14px]">
-            {moments.slice(0, 8).map((p) => {
-              const i = r.plies.indexOf(p) + 1;
-              return (
-                <li key={i}>
-                  <button onClick={() => setAt(i)} className={`flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left hover:bg-raised ${at === i ? "bg-raised" : ""}`}>
-                    <span className="w-[4.5rem] shrink-0 whitespace-nowrap font-mono text-[12px] text-dim">
-                      {p.number}
-                      {p.color === "w" ? "." : "…"} {p.san}
-                    </span>
-                    <span>
-                      {moment(p)}
-                      {p === r.swing && p.captured !== "p" && <span className="ml-2 inline-block whitespace-nowrap rounded bg-[#ffd500] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#1b1b1f]">biggest swing</span>}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-          {moments.length > 8 && <p className="mt-1 px-3 font-mono text-[11px] text-dim">and {moments.length - 8} more in the replay</p>}
-        </>
-      )}
+      <p className={`${label} mb-2 mt-6`}>walk through it</p>
+      <Replay plies={r.plies} start={r.start} notes={c.notes} best={c.best} at={at} setAt={setAt} />
 
-      <p className={`${label} mb-2 mt-5`}>replay</p>
-      <Replay plies={r.plies} start={r.start} at={at} setAt={setAt} />
+      <p className={`${label} mb-2 mt-6`}>material, move by move</p>
+      <Material plies={r.plies} notes={c.notes} high={r.high} low={r.low} at={at} onPick={setAt} />
 
       <div className="mt-6 flex flex-wrap gap-2.5 font-mono text-[13px]">
         <button onClick={onRead} className={`${next} bg-[#00852b] font-semibold text-white`}>
@@ -125,15 +102,8 @@ export default function GameRecap({
   );
 }
 
-function moment(p: Ply) {
-  const you = p.color === "w";
-  if (p.promotion) return you ? `Your pawn became a ${PIECE[p.promotion]}.` : `Black’s pawn became a ${PIECE[p.promotion]}.`;
-  if (p.captured) return you ? `You took a ${PIECE[p.captured]}${p.check ? ", with check" : ""}.` : `Black took your ${PIECE[p.captured]}${p.check ? ", with check" : ""}.`;
-  return you ? "Checkmate." : "Black’s mate.";
-}
-
 /** Your material lead over the game: green above the line when you're ahead, red below when behind. */
-function Material({ plies, high, low, at, onPick }: { plies: Ply[]; high: number; low: number; at: number; onPick: (i: number) => void }) {
+function Material({ plies, notes, high, low, at, onPick }: { plies: Ply[]; notes: (Note | null)[]; high: number; low: number; at: number; onPick: (i: number) => void }) {
   const W = 560;
   const H = 140;
   const pad = 8;
@@ -163,6 +133,7 @@ function Material({ plies, high, low, at, onPick }: { plies: Ply[]; high: number
         <path d={area} fill="#c91a09" fillOpacity=".55" clipPath="url(#behind)" />
         <line x1={pad} x2={W - pad} y1={zero} y2={zero} stroke="var(--line)" strokeWidth="2" />
         <path d={line} fill="none" stroke="var(--fg)" strokeWidth="2" />
+        {notes.map((n, i) => n && <circle key={i} cx={x(i + 1)} cy={y(plies[i].balance)} r="6" fill={MARK[n.tag].bg} stroke="#141416" strokeWidth="2" />)}
         <line x1={x(at)} x2={x(at)} y1={pad} y2={H - pad} stroke="#ffd500" strokeWidth="2" />
         <circle cx={x(at)} cy={y(pts[at][1])} r="5" fill="#ffd500" stroke="#1b1b1f" strokeWidth="2" />
         {pts.map(([i]) => (
@@ -182,12 +153,15 @@ function Material({ plies, high, low, at, onPick }: { plies: Ply[]; high: number
   );
 }
 
-function Replay({ plies, start, at, setAt }: { plies: Ply[]; start: string; at: number; setAt: (i: number) => void }) {
+function Replay({ plies, start, notes, best, at, setAt }: { plies: Ply[]; start: string; notes: (Note | null)[]; best: number | null; at: number; setAt: (i: number) => void }) {
   const n = plies.length;
   const fen = at === 0 ? start : plies[at - 1].fen;
   const rows = useMemo(() => new Chess(fen).board(), [fen]);
   const last = at > 0 ? [plies[at - 1].from, plies[at - 1].to] : [];
   const p = at > 0 ? plies[at - 1] : null;
+  const note = at > 0 ? notes[at - 1] : null;
+  // The next note after this point, so "next lesson" can jump straight there.
+  const ahead = notes.findIndex((n, i) => n && i + 1 > at);
 
   return (
     <div
@@ -199,8 +173,8 @@ function Replay({ plies, start, at, setAt }: { plies: Ply[]; start: string; at: 
         if (e.key === "ArrowRight") setAt(Math.min(n, at + 1));
       }}
     >
-      <div className="w-full max-w-[260px] shrink-0 rounded-md bg-black p-1.5">
-        <div className="grid grid-cols-8 overflow-hidden rounded-sm">
+      <div className="w-full max-w-[260px] shrink-0 self-start rounded-md bg-black p-1.5">
+        <div className="relative grid grid-cols-8 overflow-hidden rounded-sm">
           {rows.flatMap((row, r) =>
             row.map((cell, c) => {
               const sq = `${"abcdefgh"[c]}${8 - r}`;
@@ -218,6 +192,7 @@ function Replay({ plies, start, at, setAt }: { plies: Ply[]; start: string; at: 
               );
             }),
           )}
+          <Arrows played={p} better={note?.better} />
         </div>
       </div>
 
@@ -234,17 +209,144 @@ function Replay({ plies, start, at, setAt }: { plies: Ply[]; start: string; at: 
           <button className={ctrl} onClick={() => setAt(at + 1)} disabled={at === n} aria-label="Forward one move">▶{"︎"}</button>
           <button className={ctrl} onClick={() => setAt(n)} disabled={at === n} aria-label="To the end">⏭{"︎"}</button>
         </div>
+        {note || at === best ? (
+          <div className="mt-3 rounded-lg bg-raised px-3 py-2.5 text-[14px]">
+            <p className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em]">
+              {at === best && <span className="rounded bg-[#ffd500] px-1.5 py-0.5 text-[#1b1b1f]">★ your best move</span>}
+              {note && (
+                <span className="rounded px-1.5 py-0.5" style={{ background: MARK[note.tag].bg, color: MARK[note.tag].fg }}>
+                  {MARK[note.tag].sym} {MARK[note.tag].name}
+                </span>
+              )}
+            </p>
+            {note && <p className="mt-1.5">{note.text}</p>}
+            {note?.better && (
+              <p className="mt-1 font-mono text-[12px] text-dim">
+                <span className="text-[#3ddc84]">green arrow</span>: {note.better.san}
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="mt-3 text-[13px] text-dim">{at === 0 ? "The starting position." : p?.color === "b" ? "Black’s move." : "Nothing to flag here."}</p>
+        )}
+        {ahead >= 0 && (
+          <button onClick={() => setAt(ahead + 1)} className="mt-2 self-start font-mono text-[12px] font-semibold text-blue underline-offset-4 hover:underline">
+            next note → move {plies[ahead].number}
+          </button>
+        )}
         <ol className="mt-3 flex max-h-[180px] flex-wrap content-start gap-x-1 gap-y-0.5 overflow-y-auto font-mono text-[12.5px]">
           {plies.map((q, i) => (
             <li key={i} className="flex items-baseline">
               {q.color === "w" && <span className="ml-1 mr-0.5 text-dim">{q.number}.</span>}
               <button onClick={() => setAt(i + 1)} className={`rounded px-1 py-0.5 ${at === i + 1 ? "bg-[#ffd500] text-[#1b1b1f]" : "hover:bg-raised"}`}>
                 {q.san}
+                {notes[i] && notes[i]!.tag !== "mate" && (
+                  <sup className="ml-0.5 font-bold" style={{ color: at === i + 1 ? "#1b1b1f" : MARK[notes[i]!.tag].bg === "#00852b" ? "#3ddc84" : MARK[notes[i]!.tag].bg === "#c91a09" ? "#ff6b5e" : MARK[notes[i]!.tag].bg }}>
+                    {MARK[notes[i]!.tag].sym}
+                  </sup>
+                )}
               </button>
             </li>
           ))}
         </ol>
       </div>
+    </div>
+  );
+}
+
+/** The move just played as a yellow arrow and, where the coach has one, a better move as a green dashed one. */
+function Arrows({ played, better }: { played: Ply | null; better?: { from: string; to: string } }) {
+  if (!played && !better) return null;
+  const at = (sq: string) => ({ x: sq.charCodeAt(0) - 96.5, y: 8.5 - Number(sq[1]) });
+  const arrow = (from: string, to: string, color: string, dashed: boolean, id: string) => {
+    const a = at(from);
+    const b = at(to);
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const k = (len - 0.32) / len;
+    return (
+      <g key={id}>
+        <defs>
+          <marker id={id} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" fill={color} />
+          </marker>
+        </defs>
+        <line x1={a.x} y1={a.y} x2={a.x + (b.x - a.x) * k} y2={a.y + (b.y - a.y) * k} stroke={color} strokeWidth="0.16" strokeLinecap="round" strokeDasharray={dashed ? "0.3 0.22" : undefined} markerEnd={`url(#${id})`} opacity=".9" />
+      </g>
+    );
+  };
+  return (
+    <svg aria-hidden="true" viewBox="0 0 8 8" className="pointer-events-none absolute inset-0 h-full w-full">
+      {played && arrow(played.from, played.to, "#e0a800", false, "arrow-played")}
+      {better && arrow(better.from, better.to, "#1fb866", true, "arrow-better")}
+    </svg>
+  );
+}
+
+/** The coach's summary: counts, your best move, and every note, each a jump into the replay. */
+function Coach({ plies, c, at, setAt }: { plies: Ply[]; c: ReturnType<typeof coach>; at: number; setAt: (i: number) => void }) {
+  const chips: [keyof typeof c.counts, string, string][] = [
+    ["good", "fork", "good move"],
+    ["missed", "missed", "missed chance"],
+    ["risky", "risky", "risky move"],
+    ["blunders", "blunder", "blunder"],
+  ];
+  const noted = c.notes.map((n, i) => ({ n, i })).filter((x): x is { n: Note; i: number } => !!x.n && x.n.tag !== "mate");
+  const bestPly = c.best ? plies[c.best - 1] : null;
+  const bestNote = c.best ? c.notes[c.best - 1] : null;
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-1.5 font-mono text-[12px]">
+        {chips.map(([k, tag, name]) => {
+          const n = c.counts[k];
+          const m = MARK[tag as Note["tag"]];
+          return (
+            <span key={k} className="flex items-center gap-1.5 rounded-md bg-raised px-2 py-1.5" style={{ opacity: n ? 1 : 0.55 }}>
+              <span className="rounded px-1 font-bold" style={{ background: m.bg, color: m.fg }}>
+                {m.sym}
+              </span>
+              {n} {name}
+              {n === 1 ? "" : "s"}
+            </span>
+          );
+        })}
+      </div>
+
+      {bestPly && (
+        <button onClick={() => setAt(c.best!)} className="mt-3 block w-full rounded-lg bg-[#ffd500] px-3.5 py-2.5 text-left text-[#1b1b1f] shadow-[inset_0_-4px_0_rgba(0,0,0,.15)]">
+          <span className="block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] opacity-75">★ your best move</span>
+          <span className="mt-0.5 block font-mono text-[15px] font-bold">
+            {bestPly.number}. {bestPly.san}
+          </span>
+          {bestNote && <span className="mt-0.5 block text-[14px]">{bestNote.text}</span>}
+        </button>
+      )}
+
+      {noted.length ? (
+        <ol className="mt-3 flex flex-col gap-1 text-[14px]">
+          {noted.map(({ n, i }) => {
+            const m = MARK[n.tag];
+            return (
+              <li key={i}>
+                <button onClick={() => setAt(i + 1)} className={`flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left hover:bg-raised ${at === i + 1 ? "bg-raised" : ""}`}>
+                  <span className="w-7 shrink-0 rounded text-center font-mono text-[11px] font-bold" style={{ background: m.bg, color: m.fg }}>
+                    {m.sym}
+                  </span>
+                  <span className="w-[4.5rem] shrink-0 whitespace-nowrap font-mono text-[12px] text-dim">
+                    {plies[i].number}. {plies[i].san}
+                  </span>
+                  <span>{n.text}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="mt-3 rounded-lg bg-raised px-3 py-2.5 text-[14px]">A clean game: nothing left hanging, and no free pieces missed.</p>
+      )}
+      <p className="mt-2 font-mono text-[11px] leading-relaxed text-dim">
+        Rules of thumb from your moves: hanging pieces, free captures, forks and mates. Not a chess engine, so it won’t catch everything.
+      </p>
     </div>
   );
 }
